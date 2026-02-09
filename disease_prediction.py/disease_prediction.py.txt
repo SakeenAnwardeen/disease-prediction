@@ -1,0 +1,261 @@
+"""
+DISEASE PREDICTION ML PROJECT
+Complete implementation for disease prediction
+"""
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.preprocessing import StandardScaler, LabelEncoder
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score
+from sklearn.metrics import roc_auc_score, confusion_matrix, classification_report
+from sklearn.linear_model import LogisticRegression
+from sklearn.svm import SVC
+from sklearn.ensemble import RandomForestClassifier
+from xgboost import XGBClassifier
+from imblearn.over_sampling import SMOTE
+import warnings
+warnings.filterwarnings('ignore')
+
+np.random.seed(42)
+
+# ==================== 1. DATA PROCESSING ====================
+class MedicalDataProcessor:
+    def __init__(self):
+        self.scaler = StandardScaler()
+        
+    def load_heart_disease(self):
+        """Load heart disease dataset"""
+        try:
+            url = "https://raw.githubusercontent.com/plotly/datasets/master/heart.csv"
+            df = pd.read_csv(url)
+            return df
+        except:
+            # If URL fails, create sample data
+            print("Using sample data - download from GitHub if needed")
+            np.random.seed(42)
+            data = {
+                'age': np.random.randint(30, 70, 100),
+                'sex': np.random.randint(0, 2, 100),
+                'cp': np.random.randint(0, 4, 100),
+                'trestbps': np.random.randint(90, 200, 100),
+                'chol': np.random.randint(150, 400, 100),
+                'fbs': np.random.randint(0, 2, 100),
+                'restecg': np.random.randint(0, 3, 100),
+                'thalach': np.random.randint(80, 200, 100),
+                'exang': np.random.randint(0, 2, 100),
+                'oldpeak': np.random.uniform(0, 6, 100),
+                'slope': np.random.randint(0, 3, 100),
+                'ca': np.random.randint(0, 4, 100),
+                'thal': np.random.randint(0, 4, 100),
+                'target': np.random.randint(0, 2, 100)
+            }
+            return pd.DataFrame(data)
+    
+    def load_diabetes(self):
+        """Load diabetes dataset"""
+        try:
+            url = "https://raw.githubusercontent.com/jbrownlee/Datasets/master/pima-indians-diabetes.data.csv"
+            columns = ['preg', 'glucose', 'bp', 'skin', 'insulin', 'bmi', 
+                      'pedigree', 'age', 'target']
+            df = pd.read_csv(url, names=columns)
+            return df
+        except:
+            print("Using sample diabetes data")
+            np.random.seed(42)
+            data = {
+                'preg': np.random.randint(0, 10, 100),
+                'glucose': np.random.randint(50, 200, 100),
+                'bp': np.random.randint(40, 120, 100),
+                'skin': np.random.randint(10, 50, 100),
+                'insulin': np.random.randint(0, 300, 100),
+                'bmi': np.random.uniform(20, 45, 100),
+                'pedigree': np.random.uniform(0, 2, 100),
+                'age': np.random.randint(20, 70, 100),
+                'target': np.random.randint(0, 2, 100)
+            }
+            return pd.DataFrame(data)
+    
+    def preprocess_data(self, df, target_col='target'):
+        """Clean and prepare data"""
+        # Remove missing values
+        df = df.dropna()
+        
+        # Separate features and target
+        X = df.drop(columns=[target_col])
+        y = df[target_col]
+        
+        # Handle class imbalance
+        smote = SMOTE(random_state=42)
+        X_resampled, y_resampled = smote.fit_resample(X, y)
+        
+        # Scale features
+        X_scaled = self.scaler.fit_transform(X_resampled)
+        
+        return X_scaled, y_resampled, X.columns.tolist()
+
+# ==================== 2. MODEL TRAINING ====================
+class DiseasePredictor:
+    def __init__(self):
+        self.models = {}
+        self.results = {}
+        
+    def train_all_models(self, X_train, X_test, y_train, y_test):
+        """Train multiple ML models"""
+        
+        # Define models
+        models = {
+            'Logistic Regression': LogisticRegression(max_iter=1000, random_state=42),
+            'SVM': SVC(probability=True, random_state=42),
+            'Random Forest': RandomForestClassifier(n_estimators=100, random_state=42),
+            'XGBoost': XGBClassifier(use_label_encoder=False, eval_metric='logloss', random_state=42)
+        }
+        
+        results = {}
+        
+        for name, model in models.items():
+            print(f"  Training {name}...")
+            
+            # Train model
+            model.fit(X_train, y_train)
+            
+            # Predictions
+            y_pred = model.predict(X_test)
+            y_pred_proba = model.predict_proba(X_test)[:, 1]
+            
+            # Calculate metrics
+            metrics = {
+                'accuracy': accuracy_score(y_test, y_pred),
+                'precision': precision_score(y_test, y_pred),
+                'recall': recall_score(y_test, y_pred),
+                'f1': f1_score(y_test, y_pred),
+                'roc_auc': roc_auc_score(y_test, y_pred_proba)
+            }
+            
+            results[name] = metrics
+            self.models[name] = model
+            
+            print(f"    Accuracy: {metrics['accuracy']:.3f}, AUC: {metrics['roc_auc']:.3f}")
+        
+        return results
+    
+    def plot_results(self, results, dataset_name):
+        """Plot model comparison"""
+        model_names = list(results.keys())
+        accuracies = [results[m]['accuracy'] for m in model_names]
+        
+        plt.figure(figsize=(10, 6))
+        bars = plt.bar(model_names, accuracies, color=['blue', 'green', 'orange', 'red'])
+        plt.title(f'Model Accuracy Comparison - {dataset_name}')
+        plt.ylabel('Accuracy')
+        plt.ylim(0, 1)
+        plt.grid(axis='y', alpha=0.3)
+        
+        # Add value labels
+        for bar, acc in zip(bars, accuracies):
+            plt.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.01,
+                    f'{acc:.3f}', ha='center', va='bottom')
+        
+        plt.tight_layout()
+        plt.show()
+
+# ==================== 3. MAIN PIPELINE ====================
+class DiseasePredictionPipeline:
+    def __init__(self):
+        self.processor = MedicalDataProcessor()
+        self.predictor = DiseasePredictor()
+        
+    def run(self, dataset_name='heart_disease'):
+        """Run complete pipeline"""
+        print(f"\n{'='*60}")
+        print(f"RUNNING: {dataset_name.upper().replace('_', ' ')} PREDICTION")
+        print('='*60)
+        
+        # Load data
+        if dataset_name == 'heart_disease':
+            df = self.processor.load_heart_disease()
+        elif dataset_name == 'diabetes':
+            df = self.processor.load_diabetes()
+        else:
+            print("Dataset not found, using heart disease")
+            df = self.processor.load_heart_disease()
+        
+        print(f"Dataset loaded: {df.shape[0]} samples, {df.shape[1]} features")
+        print(f"Target distribution:\n{df['target'].value_counts()}")
+        
+        # Preprocess
+        X, y, feature_names = self.processor.preprocess_data(df)
+        
+        # Split data
+        X_train, X_test, y_train, y_test = train_test_split(
+            X, y, test_size=0.2, random_state=42, stratify=y
+        )
+        print(f"Train set: {X_train.shape}, Test set: {X_test.shape}")
+        
+        # Train models
+        print("\nTraining models:")
+        results = self.predictor.train_all_models(X_train, X_test, y_train, y_test)
+        
+        # Plot results
+        self.predictor.plot_results(results, dataset_name)
+        
+        # Show best model
+        best_model = max(results, key=lambda x: results[x]['accuracy'])
+        print(f"\n✅ Best Model: {best_model}")
+        print(f"   Accuracy: {results[best_model]['accuracy']:.3f}")
+        
+        return results
+
+# ==================== 4. RUN THE PROJECT ====================
+def main():
+    """Main function to run the project"""
+    print("\n" + "="*60)
+    print("DISEASE PREDICTION ML PROJECT")
+    print("="*60)
+    print("\nThis project predicts diseases using machine learning.")
+    print("Algorithms: Logistic Regression, SVM, Random Forest, XGBoost")
+    print("Datasets: Heart Disease, Diabetes")
+    print("\n" + "="*60)
+    
+    # Create pipeline
+    pipeline = DiseasePredictionPipeline()
+    
+    # Run for both datasets
+    all_results = {}
+    
+    # Heart Disease Prediction
+    print("\n1. HEART DISEASE PREDICTION")
+    heart_results = pipeline.run('heart_disease')
+    all_results['Heart Disease'] = heart_results
+    
+    print("\n" + "-"*60)
+    
+    # Diabetes Prediction
+    print("\n2. DIABETES PREDICTION")
+    diabetes_results = pipeline.run('diabetes')
+    all_results['Diabetes'] = diabetes_results
+    
+    # Final Summary
+    print("\n" + "="*60)
+    print("FINAL SUMMARY")
+    print("="*60)
+    
+    for disease, results in all_results.items():
+        best_model = max(results, key=lambda x: results[x]['accuracy'])
+        best_acc = results[best_model]['accuracy']
+        print(f"\n{disease}:")
+        print(f"  Best Model: {best_model}")
+        print(f"  Accuracy: {best_acc:.3f}")
+    
+    print("\n✅ Project completed successfully!")
+    print("📊 Check the bar charts for model comparison.")
+    print("\nTo use this in GitHub:")
+    print("1. Save this as 'disease_prediction.py'")
+    print("2. Create README.md, requirements.txt, .gitignore")
+    print("3. Run: python disease_prediction.py")
+
+# Run the project if this file is executed
+if __name__ == "__main__":
+    main()

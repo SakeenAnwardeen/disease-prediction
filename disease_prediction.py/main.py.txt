@@ -1,0 +1,24 @@
+import disease_prediction
+
+def main():
+    print("🚀 Disease Prediction System - ML Project")
+    print("=" * 60)
+    
+    # Initialize pipeline
+    pipeline = disease_prediction.DiseasePredictionPipeline()
+    
+    # Run for each dataset
+    print("\n1️⃣ Training on Breast Cancer Dataset...")
+    pipeline.run_pipeline('breast_cancer')
+    
+    print("\n2️⃣ Training on Heart Disease Dataset...")
+    pipeline.run_pipeline('heart_disease')
+    
+    print("\n3️⃣ Training on Diabetes Dataset...")
+    pipeline.run_pipeline('diabetes')
+    
+    print("\n✅ Project Completed Successfully!")
+    print("\n📊 Check the generated plots for results.")
+
+if __name__ == "__main__":
+    main()
